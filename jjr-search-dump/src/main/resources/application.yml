@@ -1,0 +1,40 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: jjr-search-dump
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/jjr?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+# Elasticsearch
+es:
+  hosts: 127.0.0.1:9200
+  connect-timeout-ms: 3000
+  socket-timeout-ms: 30000
+
+# Canal + RocketMQ
+dump:
+  canal:
+    enabled: false               # 默认关闭，避免无 MQ 环境启动报错；生产置 true
+    topic: canal_agent_topic
+    group: jjr_search_dump_group
+    agent-table: agent
+  full-sync:
+    page-size: 5000
+    batch-size: 1000
+    sleep-ms: 50
+    mapping-resource: es-mapping.json
+
+# RocketMQ
+rocketmq:
+  name-server: 127.0.0.1:9876
+  producer:
+    group: jjr_search_dump_producer
+
+logging:
+  level:
+    com.jjr.search: INFO
