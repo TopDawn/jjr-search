@@ -1,0 +1,16 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: jjr-search-api
+
+# Elasticsearch
+es:
+  hosts: 127.0.0.1:9200
+  connect-timeout-ms: 3000
+  socket-timeout-ms: 15000
+
+logging:
+  level:
+    com.jjr.search: INFO
