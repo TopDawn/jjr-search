@@ -31,7 +31,16 @@ public class AgentEsWriter {
 
     private final ObjectMapper mapper = new ObjectMapper();
 
+    /** 增量路径：写别名（保持原语义，AgentCanalConsumer 不变） */
     public void bulkUpsert(List<AgentDoc> docs) {
+        bulkUpsert(docs, AgentIndexConstants.ALIAS);
+    }
+
+    /**
+     * 全量路径：写显式目标索引（physicalIndex），切别名后检索才走别名。
+     * _id / version 逻辑与增量共享，确保幂等与防乱序行为一致。
+     */
+    public void bulkUpsert(List<AgentDoc> docs, String index) {
         if (docs == null || docs.isEmpty()) {
             return;
         }
@@ -44,7 +53,7 @@ public class AgentEsWriter {
                     continue;
                 }
                 String json = mapper.writeValueAsString(doc);
-                IndexRequest req = new IndexRequest(AgentIndexConstants.ALIAS)
+                IndexRequest req = new IndexRequest(index)
                         .id(id)
                         .source(json, XContentType.JSON);
 

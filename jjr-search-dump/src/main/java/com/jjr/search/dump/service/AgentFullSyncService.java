@@ -4,7 +4,6 @@ import com.jjr.search.common.es.AgentIndexConstants;
 import com.jjr.search.common.model.doc.AgentDoc;
 import com.jjr.search.dump.converter.AgentDocConverter;
 import com.jjr.search.dump.sync.AgentEsWriter;
-import org.elasticsearch.action.admin.indices.alias.AliasAction;
 import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.client.GetAliasesResponse;
@@ -12,7 +11,7 @@ import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.indices.CreateIndexRequest;
 import org.elasticsearch.client.indices.GetIndexRequest;
-import org.elasticsearch.cluster.metadata.AliasMetadata;
+import org.elasticsearch.cluster.metadata.AliasMetaData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,7 +91,7 @@ public class AgentFullSyncService {
                 if (doc != null && doc.getAgentId() != null) {
                     buffer.add(doc);
                     if (buffer.size() >= batchSize) {
-                        esWriter.bulkUpsert(buffer);
+                        esWriter.bulkUpsert(buffer, physicalIndex);
                         total += buffer.size();
                         buffer.clear();
                         Thread.sleep(sleepMs); // 限速，避免压垮 ES
@@ -104,21 +103,21 @@ public class AgentFullSyncService {
             if (rows.size() < pageSize) break;
         }
         if (!buffer.isEmpty()) {
-            esWriter.bulkUpsert(buffer);
+            esWriter.bulkUpsert(buffer, physicalIndex);
             total += buffer.size();
         }
         log.info("全量写入完成, 共 {} 条", total);
 
         // 3. 增量补偿：扫全量期间 update_time > startMs 的记录再覆盖一次
-        compensate(startMs);
+        compensate(startMs, physicalIndex);
 
         // 4. alias 切换
         switchAlias(physicalIndex);
         log.info("全量同步结束, alias 已切换到 {}", physicalIndex);
     }
 
-    /** 全量期间漏写的增量补偿 */
-    private void compensate(long sinceMs) {
+    /** 全量期间漏写的增量补偿（写入本次新物理索引，避免切别名后丢失） */
+    private void compensate(long sinceMs, String physicalIndex) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT * FROM agent WHERE update_time >= FROM_UNIXTIME(? / 1000)", sinceMs);
         if (rows.isEmpty()) return;
@@ -127,7 +126,7 @@ public class AgentFullSyncService {
             AgentDoc doc = converter.convert(row);
             if (doc != null && doc.getAgentId() != null) docs.add(doc);
         }
-        esWriter.bulkUpsert(docs);
+        esWriter.bulkUpsert(docs, physicalIndex);
         log.info("增量补偿 {} 条", docs.size());
     }
 
@@ -138,15 +137,15 @@ public class AgentFullSyncService {
         // 找出当前挂在 alias 上的旧索引
         GetAliasesRequest getOld = new GetAliasesRequest(AgentIndexConstants.ALIAS);
         GetAliasesResponse resp = client.indices().getAlias(getOld, RequestOptions.DEFAULT);
-        for (Map.Entry<String, Set<AliasMetadata>> e : resp.getAliases().entrySet()) {
+        for (Map.Entry<String, Set<AliasMetaData>> e : resp.getAliases().entrySet()) {
             String oldIndex = e.getKey();
             if (!oldIndex.equals(newIndex)) {
-                req.addAliasAction(new IndicesAliasesRequest.AliasActions(AliasAction.Type.REMOVE)
+                req.addAliasAction(new IndicesAliasesRequest.AliasActions(IndicesAliasesRequest.AliasActions.Type.REMOVE)
                         .index(oldIndex).alias(AgentIndexConstants.ALIAS));
                 log.info("将移除旧索引 {} 的 alias", oldIndex);
             }
         }
-        req.addAliasAction(new IndicesAliasesRequest.AliasActions(AliasAction.Type.ADD)
+        req.addAliasAction(new IndicesAliasesRequest.AliasActions(IndicesAliasesRequest.AliasActions.Type.ADD)
                 .index(newIndex).alias(AgentIndexConstants.ALIAS));
         client.indices().updateAliases(req, RequestOptions.DEFAULT);
     }

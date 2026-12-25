@@ -1,5 +1,6 @@
 package com.jjr.search.api.service;
 
+import com.jjr.search.common.enums.BusinessType;
 import com.jjr.search.common.model.dto.AgentSearchRequest;
 import com.jjr.search.common.model.vo.AgentSearchResponse;
 import com.jjr.search.common.model.vo.AgentVO;
@@ -19,5 +20,5 @@ public interface AgentSearchService {
     AgentVO getById(String agentId);
 
     /** 按区域聚合经纪人数量（筛选面板用，聚合必须用 area_list.keyword） */
-    Map<String, Long> aggregateByArea(List<String> businessTypes);
+    Map<String, Long> aggregateByArea(List<BusinessType> businessTypes);
 }
